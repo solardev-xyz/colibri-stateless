@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define MAX_SYNC_STATES_DEFAULT 3
 
@@ -235,6 +236,16 @@ void c4_set_cached_batch_poster(chain_id_t chain_id, const uint8_t address[20], 
   uint64_to_be(record + 28, block_number);
   batch_poster_key(chain_id, name);
   storage.set(name, bytes(record, 36));
+}
+
+static uint64_t g_fixed_time = 0;
+
+void c4_set_fixed_time(uint64_t unix_seconds) {
+  g_fixed_time = unix_seconds;
+}
+
+uint64_t c4_now_unix_s(void) {
+  return g_fixed_time ? g_fixed_time : (uint64_t) time(NULL);
 }
 
 bytes_t c4_get_client_state(chain_id_t chain_id) {
