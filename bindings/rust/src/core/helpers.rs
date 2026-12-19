@@ -56,6 +56,47 @@ pub fn get_current_version_number() -> u32 {
 /// (`Unknown proof format: ...`) or the bytes are not a valid object of that
 /// type (`Invalid proof: ...`, the message of `ssz_is_valid`).
 pub fn decode_proof(proof: &[u8]) -> Result<serde_json::Value, ColibriError> {
+    let text = decoder_answer(proof)?;
+    // `{"result": <proof>}` or `{"error": "<why the proof was rejected>"}`
+    let mut status: serde_json::Value = serde_json::from_str(&text)?;
+    if let Some(error) = status.get("error").and_then(|e| e.as_str()) {
+        return Err(ProofError::InvalidData(error.to_string()).into());
+    }
+    match status.get_mut("result") {
+        Some(result) => Ok(result.take()),
+        None => Err(ProofError::InvalidData(format!("unexpected decoder answer: {text}")).into()),
+    }
+}
+
+/// [`decode_proof`], with the decoded proof as the JSON text the C core
+/// wrote, byte for byte: no reparse, so hosts that record or compare the
+/// decoder's output (a replay against a reference build) see exactly what
+/// the C core produced.
+///
+/// # Errors
+///
+/// As [`decode_proof`].
+pub fn decode_proof_text(proof: &[u8]) -> Result<String, ColibriError> {
+    #[derive(serde::Deserialize)]
+    struct Answer<'a> {
+        #[serde(borrow, default)]
+        result: Option<&'a serde_json::value::RawValue>,
+        #[serde(default)]
+        error: Option<String>,
+    }
+    let text = decoder_answer(proof)?;
+    let answer: Answer<'_> = serde_json::from_str(&text)?;
+    if let Some(error) = answer.error {
+        return Err(ProofError::InvalidData(error).into());
+    }
+    match answer.result {
+        Some(result) => Ok(result.get().to_owned()),
+        None => Err(ProofError::InvalidData(format!("unexpected decoder answer: {text}")).into()),
+    }
+}
+
+/// The C core's answer for `proof` (`c4_decode_proof`), as text.
+fn decoder_answer(proof: &[u8]) -> Result<String, ColibriError> {
     // `bytes_t` holds a 32-bit length.
     if u32::try_from(proof.len()).is_err() {
         return Err(ProofError::InvalidData("Invalid proof: longer than 4 GiB".into()).into());
@@ -70,15 +111,7 @@ pub fn decode_proof(proof: &[u8]) -> Result<serde_json::Value, ColibriError> {
         .to_string_lossy()
         .into_owned();
     unsafe { libc::free(ptr as *mut libc::c_void) };
-    // `{"result": <proof>}` or `{"error": "<why the proof was rejected>"}`
-    let mut status: serde_json::Value = serde_json::from_str(&text)?;
-    if let Some(error) = status.get("error").and_then(|e| e.as_str()) {
-        return Err(ProofError::InvalidData(error.to_string()).into());
-    }
-    match status.get_mut("result") {
-        Some(result) => Ok(result.take()),
-        None => Err(ProofError::InvalidData(format!("unexpected decoder answer: {text}")).into()),
-    }
+    Ok(text)
 }
 
 // ---------------------------------------------------------------------

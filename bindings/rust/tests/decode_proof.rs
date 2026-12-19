@@ -2,7 +2,7 @@
 //! objects with a C4Request's fields; bytes that aren't a valid proof are
 //! rejected with the C core's reason.
 
-use colibri_stateless::{decode_proof, ColibriError, ProofError};
+use colibri_stateless::{decode_proof, decode_proof_text, ColibriError, ProofError};
 use std::path::{Path, PathBuf};
 
 fn stored_proofs() -> Vec<PathBuf> {
@@ -51,6 +51,30 @@ fn stored_proofs_decode_into_json_objects() {
         decoded += 1;
     }
     assert!(decoded > 0, "no stored proof decoded");
+}
+
+#[test]
+fn the_text_is_the_decoded_proof_as_the_c_core_wrote_it() {
+    let mut compared = 0;
+    for path in stored_proofs() {
+        let bytes = std::fs::read(&path).expect("fixture");
+        match (decode_proof(&bytes), decode_proof_text(&bytes)) {
+            (Ok(value), Ok(text)) => {
+                let reparsed: serde_json::Value = serde_json::from_str(&text)
+                    .unwrap_or_else(|e| panic!("{}: text isn't JSON: {e}", path.display()));
+                assert_eq!(reparsed, value, "{}", path.display());
+                compared += 1;
+            }
+            (
+                Err(ColibriError::Proof(ProofError::InvalidData(a))),
+                Err(ColibriError::Proof(ProofError::InvalidData(b))),
+            ) => {
+                assert_eq!(a, b, "{}", path.display());
+            }
+            (a, b) => panic!("{}: {a:?} and {b:?} disagree", path.display()),
+        }
+    }
+    assert!(compared > 0, "no stored proof decoded");
 }
 
 #[test]
