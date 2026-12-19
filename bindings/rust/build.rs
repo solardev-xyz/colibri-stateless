@@ -201,11 +201,13 @@ fn resolve_link_setup(manifest_dir: &Path, target: &str) -> LinkSetup {
 /// long". Override with `COLIBRI_CMAKE_BUILD_DIR` when that default still
 /// ends up too long (e.g. a deeply nested checkout).
 ///
-/// The sub-directories encode whether `CHAIN_OP`, `CHAIN_ARB`, `CHAIN_EEZ`
-/// and `PROVER` are off so
-/// that a previous build with the opposite feature setting cannot pollute
-/// the current archive set (CMake caches both in `CMakeCache.txt`, and
-/// the generated dispatchers differ between the configurations).
+/// One sub-directory encodes the configuration, so that a previous build
+/// with another feature setting cannot pollute the current archive set
+/// (CMake caches each in `CMakeCache.txt`, and the generated dispatchers
+/// differ between the configurations): `c-` and a letter for each of
+/// `CHAIN_OP` (`o`), `CHAIN_ARB` (`a`), `CHAIN_EEZ` (`e`) and `PROVER` (`p`)
+/// that is on, and `s` for the static C runtime. One short segment, since
+/// Windows' build tree already sits close to MSBuild's 260 characters.
 fn cmake_build_root(
     repo_root: &Path,
     target: &str,
@@ -213,32 +215,28 @@ fn cmake_build_root(
     prover_enabled: bool,
     static_crt: bool,
 ) -> PathBuf {
-    let mut dir = match env::var_os("COLIBRI_CMAKE_BUILD_DIR") {
+    let dir = match env::var_os("COLIBRI_CMAKE_BUILD_DIR") {
         Some(dir) => PathBuf::from(dir),
         // `/build-*` is git-ignored at the repo root.
         None if cfg!(windows) => repo_root.join("build-rust").join(target),
         None => PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR must be set by cargo"))
             .join("cmake"),
     };
-    if !chains.op {
-        dir = dir.join("no-op");
-    }
-    if !chains.arb {
-        dir = dir.join("no-arb");
-    }
-    if !chains.eez {
-        dir = dir.join("no-eez");
-    }
-    if !prover_enabled {
-        dir = dir.join("no-prover");
-    }
     // Objects built for one C runtime can't link into the other (MSVC),
     // and on Windows the build root is shared by every build of this
     // checkout.
-    if static_crt {
-        dir = dir.join("static-crt");
-    }
-    dir
+    let config: String = [
+        (chains.op, 'o'),
+        (chains.arb, 'a'),
+        (chains.eez, 'e'),
+        (prover_enabled, 'p'),
+        (static_crt, 's'),
+    ]
+    .iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, letter)| *letter)
+    .collect();
+    dir.join(format!("c-{config}"))
 }
 
 /// The optional chain modules a build compiles: the `op`, `arb` and `eez`
