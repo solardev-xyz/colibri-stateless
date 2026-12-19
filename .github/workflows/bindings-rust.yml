@@ -214,8 +214,9 @@ jobs:
           mkdir -p native-out/${{ matrix.target }}/{lib,include}
 
           # Collect every static archive produced by the CMake build.
-          # build.rs builds into <repo>/build-rust/<target>/build.
-          BUILD_DIR="../../build-rust/${{ matrix.target }}/build"
+          # build.rs builds the default features (op, arb, eez, prover) into
+          # <repo>/build-rust/<target>/c-oaep/build.
+          BUILD_DIR="../../build-rust/${{ matrix.target }}/c-oaep/build"
           if [ ! -d "$BUILD_DIR" ]; then
             echo "CMake build directory not found at $BUILD_DIR"
             ls -la ../../ || true
@@ -256,8 +257,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$out/lib"     | Out-Null
           New-Item -ItemType Directory -Force -Path "$out/include" | Out-Null
 
-          # build.rs builds into <repo>/build-rust/<target>/build.
-          $buildDir = "../../build-rust/$target/build"
+          # build.rs builds the default features (op, arb, eez, prover) into
+          # <repo>/build-rust/<target>/c-oaep/build.
+          $buildDir = "../../build-rust/$target/c-oaep/build"
           if (-not (Test-Path $buildDir)) {
             Write-Host "CMake build directory not found at $buildDir"
             exit 1
