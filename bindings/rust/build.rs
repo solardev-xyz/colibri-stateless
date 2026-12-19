@@ -201,14 +201,15 @@ fn resolve_link_setup(manifest_dir: &Path, target: &str) -> LinkSetup {
 /// long". Override with `COLIBRI_CMAKE_BUILD_DIR` when that default still
 /// ends up too long (e.g. a deeply nested checkout).
 ///
-/// The sub-directories encode whether `CHAIN_OP` and `PROVER` are off so
+/// The sub-directories encode whether `CHAIN_OP`, `CHAIN_ARB`, `CHAIN_EEZ`
+/// and `PROVER` are off so
 /// that a previous build with the opposite feature setting cannot pollute
 /// the current archive set (CMake caches both in `CMakeCache.txt`, and
 /// the generated dispatchers differ between the configurations).
 fn cmake_build_root(
     repo_root: &Path,
     target: &str,
-    op_enabled: bool,
+    chains: Chains,
     prover_enabled: bool,
     static_crt: bool,
 ) -> PathBuf {
@@ -219,8 +220,14 @@ fn cmake_build_root(
         None => PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR must be set by cargo"))
             .join("cmake"),
     };
-    if !op_enabled {
+    if !chains.op {
         dir = dir.join("no-op");
+    }
+    if !chains.arb {
+        dir = dir.join("no-arb");
+    }
+    if !chains.eez {
+        dir = dir.join("no-eez");
     }
     if !prover_enabled {
         dir = dir.join("no-prover");
@@ -232,6 +239,15 @@ fn cmake_build_root(
         dir = dir.join("static-crt");
     }
     dir
+}
+
+/// The optional chain modules a build compiles: the `op`, `arb` and `eez`
+/// features.
+#[derive(Clone, Copy)]
+struct Chains {
+    op: bool,
+    arb: bool,
+    eez: bool,
 }
 
 /// Whether an MSVC target links the C runtime statically (rustc's
@@ -261,19 +277,26 @@ fn build_with_cmake(repo_root: &Path, target: &str) -> LinkSetup {
     // enabled (default). When disabled the OP-Stack chain module is left
     // out of both the CMake build and the subsequent extra-target walk.
     let op_enabled = env::var_os("CARGO_FEATURE_OP").is_some();
+    let chains = Chains {
+        op: op_enabled,
+        arb: env::var_os("CARGO_FEATURE_ARB").is_some(),
+        eez: env::var_os("CARGO_FEATURE_EEZ").is_some(),
+    };
     // Without the `prover` feature the C core is built verifier-only:
     // no prover code is compiled, and the RPC context never proves
     // locally.
     let prover_enabled = env::var_os("CARGO_FEATURE_PROVER").is_some();
     let static_crt = msvc_static_crt(target);
     println!("cargo:rerun-if-env-changed=CARGO_CFG_TARGET_FEATURE");
-    let out_dir = cmake_build_root(repo_root, target, op_enabled, prover_enabled, static_crt);
+    let out_dir = cmake_build_root(repo_root, target, chains, prover_enabled, static_crt);
     let mut cfg = cmake::Config::new(repo_root);
     cfg.out_dir(&out_dir)
         .define("CURL", "OFF")
         .define("CLI", "OFF")
         .define("HTTP_SERVER", "OFF")
         .define("CHAIN_OP", if op_enabled { "ON" } else { "OFF" })
+        .define("CHAIN_ARB", if chains.arb { "ON" } else { "OFF" })
+        .define("CHAIN_EEZ", if chains.eez { "ON" } else { "OFF" })
         .define("PROVER", if prover_enabled { "ON" } else { "OFF" })
         .define("CMAKE_BUILD_TYPE", "Release")
         .define("CMAKE_POSITION_INDEPENDENT_CODE", "ON")

@@ -36,8 +36,14 @@ include = [
 # so verifying Base / OP Mainnet / other OP-Stack rollups works out of the
 # box. Disable with `--no-default-features` for Ethereum-only consumers who
 # want to avoid pulling the OP module into their binary.
-default = ["op", "prover", "prebuilt", "http"]
+default = ["op", "arb", "eez", "prover", "prebuilt", "http"]
 op = []
+# The Arbitrum and the EEZ (Ethereum Economic Zone) verifiers, likewise: on
+# by default, and off with `--no-default-features` for Ethereum-only
+# consumers (`CHAIN_ARB`, `CHAIN_EEZ`). Like `op`, they only change the
+# CMake build.
+arb = []
+eez = []
 # The prover: `Prover`, `Colibri::create_proof`, and in the CMake build the
 # prover libraries. On by default. Without it (`default-features = false`)
 # the C core is built with `PROVER=OFF`: it only verifies, the RPC context
